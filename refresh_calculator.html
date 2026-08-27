@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>リフレッシュゲージ計算ツール</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    background: #f5f6f8;
+    color: #222;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 760px; margin: auto; }
+  h1 { margin: 0 0 20px; font-size: 26px; }
+  .card {
+    background: white;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.06);
+  }
+  h2 { font-size: 19px; margin: 0 0 16px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .field label {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #cfd3da;
+    border-radius: 9px;
+    font-size: 16px;
+  }
+  .unit { margin-left: 6px; color: #666; }
+  .result {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .result-box {
+    background: #f7f8fa;
+    border-radius: 10px;
+    padding: 14px;
+  }
+  .result-box .label {
+    color: #666;
+    font-size: 13px;
+    margin-bottom: 5px;
+  }
+  .result-box .value {
+    font-size: 22px;
+    font-weight: 750;
+  }
+  .big {
+    grid-column: 1 / -1;
+    background: #eef3ff;
+  }
+  .big .value { font-size: 28px; }
+  .note {
+    color: #666;
+    font-size: 13px;
+    line-height: 1.6;
+    margin-top: 12px;
+  }
+  .formula {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    background: #f7f7f7;
+    padding: 10px 12px;
+    border-radius: 8px;
+    line-height: 1.7;
+    overflow-x: auto;
+  }
+  @media (max-width: 600px) {
+    body { padding: 14px; }
+    .grid, .result { grid-template-columns: 1fr; }
+    .big { grid-column: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>リフレッシュゲージ計算ツール</h1>
+
+  <div class="card">
+    <h2>独りんぼエンヴィー</h2>
+    <div class="grid">
+      <div class="field">
+        <label for="playsPerHour">1時間で何回プレイする？</label>
+        <input id="playsPerHour" type="number" min="0" step="0.1">
+      </div>
+      <div class="field">
+        <label for="hours">何時間やりたい？</label>
+        <input id="hours" type="number" min="0" step="0.1">
+      </div>
+      <div class="field">
+        <label for="currentPercent">現在のリフレッシュゲージ</label>
+        <input id="currentPercent" type="number" min="0" max="100" step="0.1">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>計算結果</h2>
+    <div class="result">
+      <div class="result-box">
+        <div class="label">1時間あたりにたまるゲージ</div>
+        <div class="value" id="perHour">0.0%</div>
+      </div>
+      <div class="result-box">
+        <div class="label">入力した時間でたまる量</div>
+        <div class="value" id="forHours">0.0%</div>
+      </div>
+      <div class="result-box big">
+        <div class="label">100%になるまで</div>
+        <div class="value" id="untilFull">—</div>
+      </div>
+    </div>
+    <div class="note" id="warning"></div>
+  </div>
+
+  <div class="card">
+    <h2>マイセカイ</h2>
+    <div class="formula">
+      スタミナ1メモリ = 約0.0106%<br>
+      10メモリ = 約0.1060%
+    </div>
+    <div class="note">
+      表示値は小数点以下第1位で切り捨てです。
+      内部では6,600,000ポイントをMAXとして計算しています。
+    </div>
+  </div>
+
+</div>
+
+<script>
+const MAX = 6600000;
+const E1 = 13188;
+
+function floor1(x) {
+  return Math.floor(x * 10 + 1e-10) / 10;
+}
+
+function fmt1(x) {
+  return floor1(x).toFixed(1);
+}
+
+function update() {
+  const plays = Math.max(0, Number(document.getElementById('playsPerHour').value) || 0);
+  const hours = Math.max(0, Number(document.getElementById('hours').value) || 0);
+  const current = Math.min(100, Math.max(0, Number(document.getElementById('currentPercent').value) || 0));
+
+  const pointsPerHour = plays * E1;
+  const percentPerHour = pointsPerHour / MAX * 100;
+  const addedPoints = pointsPerHour * hours;
+  const addedPercent = addedPoints / MAX * 100;
+
+  const remainingPoints = Math.max(0, MAX * (100 - current) / 100);
+  let untilFullText = '';
+
+  if (current >= 100) {
+    untilFullText = 'すでに100%です';
+  } else if (pointsPerHour <= 0) {
+    untilFullText = 'プレイ回数を入力してください';
+  } else {
+    const remainingHours = remainingPoints / pointsPerHour;
+    const h = Math.floor(remainingHours);
+    const m = Math.floor((remainingHours - h) * 60);
+    const s = Math.floor((((remainingHours - h) * 60) - m) * 60);
+    untilFullText = `${remainingHours.toFixed(2)}時間後（約${h}時間${m}分${s}秒後）`;
+  }
+
+  document.getElementById('perHour').textContent = `${fmt1(percentPerHour)}%`;
+  document.getElementById('forHours').textContent = `${fmt1(addedPercent)}%`;
+  document.getElementById('untilFull').textContent = untilFullText;
+
+  const endPercent = current + addedPercent;
+  let warning = '';
+  if (current < 100 && endPercent >= 100) {
+    warning = `入力した${hours}時間の途中で100%に到達します。`;
+  }
+  document.getElementById('warning').textContent = warning;
+}
+
+const STORAGE_KEY = 'refreshGaugeCalculatorInputs';
+
+function saveInputs() {
+  const data = {};
+  document.querySelectorAll('input').forEach(el => {
+    data[el.id] = el.value;
+  });
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function loadInputs() {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    document.querySelectorAll('input').forEach(el => {
+      if (Object.prototype.hasOwnProperty.call(data, el.id)) {
+        el.value = data[el.id];
+      }
+    });
+  } catch (e) {}
+}
+
+document.querySelectorAll('input').forEach(el => {
+  el.addEventListener('input', () => {
+    saveInputs();
+    update();
+  });
+});
+
+loadInputs();
+update();
+</script>
+</body>
+</html>
